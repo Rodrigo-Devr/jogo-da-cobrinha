@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cobrinha</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Courier New", Courier, monospace;
+      --ink: #f4f1de;
+      --muted: #a7b0a0;
+      --panel: #171c18;
+      --line: #343c35;
+      --snake: #8bd450;
+      --snake-head: #d7f171;
+      --food: #ff595e;
+      --accent: #f6c453;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: #0d100e;
+      color: var(--ink);
+    }
+
+    main {
+      width: min(92vw, 670px);
+    }
+
+    .topbar {
+      min-height: 74px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 0 2px 16px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 5vw, 2rem);
+      line-height: 1;
+      letter-spacing: 0;
+      white-space: nowrap;
+    }
+
+    .version {
+      color: var(--muted);
+      font-size: 0.72rem;
+    }
+
+    .score {
+      text-align: right;
+      flex: 0 0 auto;
+    }
+
+    .score span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+    }
+
+    #scoreValue {
+      color: var(--accent);
+      font-size: 1.65rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .game-shell {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1;
+      border: 1px solid #485249;
+      background: var(--panel);
+      box-shadow: 10px 10px 0 #060806;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgb(13 16 14 / 78%);
+      text-align: center;
+      padding: 24px;
+    }
+
+    .overlay[hidden] {
+      display: none;
+    }
+
+    .overlay strong {
+      display: block;
+      font-size: clamp(1.7rem, 7vw, 3rem);
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .overlay p {
+      margin: 0;
+      color: var(--ink);
+      font-size: clamp(0.75rem, 3vw, 1rem);
+      line-height: 1.6;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: clamp(0.65rem, 2.5vw, 0.8rem);
+      line-height: 1.4;
+    }
+
+    button {
+      width: 48px;
+      height: 48px;
+      flex: 0 0 48px;
+      display: grid;
+      place-items: center;
+      border: 1px solid #5e695f;
+      border-radius: 4px;
+      padding: 0;
+      color: var(--ink);
+      background: #252c26;
+      cursor: pointer;
+    }
+
+    button:hover {
+      border-color: var(--snake);
+      color: var(--snake-head);
+      background: #303831;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    button svg {
+      width: 21px;
+      height: 21px;
+      fill: currentColor;
+    }
+
+    @media (max-height: 780px) {
+      main {
+        width: min(76vh, 92vw, 610px);
+      }
+
+      .topbar {
+        min-height: 56px;
+        margin-bottom: 12px;
+        padding-bottom: 10px;
+      }
+
+      .controls {
+        margin-top: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <div class="brand">
+        <h1>COBRINHA</h1>
+        <span class="version">v1.0</span>
+      </div>
+      <div class="score" aria-live="polite">
+        <span>Pontuação</span>
+        <strong id="scoreValue">000</strong>
+      </div>
+    </header>
+
+    <section class="game-shell" aria-label="Área do jogo da cobrinha">
+      <canvas id="game" width="600" height="600"></canvas>
+      <div class="overlay" id="overlay" hidden>
+        <div>
+          <strong id="overlayTitle">PAUSADO</strong>
+          <p id="overlayText">Clique em continuar para voltar.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="controls">
+      <p class="hint">USE AS SETAS DO TECLADO PARA MOVER</p>
+      <button id="pauseButton" type="button" aria-label="Pausar jogo" title="Pausar">
+        <svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 5h4v14H7zm6 0h4v14h-4z"/>
+        </svg>
+      </button>
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.querySelector("#game");
+    const context = canvas.getContext("2d");
+    const scoreValue = document.querySelector("#scoreValue");
+    const pauseButton = document.querySelector("#pauseButton");
+    const pauseIcon = document.querySelector("#pauseIcon");
+    const overlay = document.querySelector("#overlay");
+    const overlayTitle = document.querySelector("#overlayTitle");
+    const overlayText = document.querySelector("#overlayText");
+
+    const gridSize = 20;
+    const tileSize = canvas.width / gridSize;
+    const tickRate = 115;
+    const directions = {
+      ArrowUp: { x: 0, y: -1 },
+      ArrowDown: { x: 0, y: 1 },
+      ArrowLeft: { x: -1, y: 0 },
+      ArrowRight: { x: 1, y: 0 }
+    };
+
+    let snake;
+    let food;
+    let direction;
+    let nextDirection;
+    let score;
+    let paused = false;
+    let gameOver = false;
+    let lastTick = 0;
+
+    function resetGame() {
+      snake = [
+        { x: 10, y: 10 },
+        { x: 9, y: 10 },
+        { x: 8, y: 10 },
+        { x: 7, y: 10 }
+      ];
+      direction = { x: 1, y: 0 };
+      nextDirection = { ...direction };
+      score = 0;
+      paused = false;
+      gameOver = false;
+      lastTick = performance.now();
+      scoreValue.textContent = "000";
+      overlay.hidden = true;
+      updatePauseButton();
+      placeFood();
+      draw();
+    }
+
+    function placeFood() {
+      do {
+        food = {
+          x: Math.floor(Math.random() * gridSize),
+          y: Math.floor(Math.random() * gridSize)
+        };
+      } while (snake.some(segment => segment.x === food.x && segment.y === food.y));
+    }
+
+    function update() {
+      direction = nextDirection;
+      const head = {
+        x: snake[0].x + direction.x,
+        y: snake[0].y + direction.y
+      };
+      const ateFood = head.x === food.x && head.y === food.y;
+      const bodyToCheck = ateFood ? snake : snake.slice(0, -1);
+      const hitWall = head.x < 0 || head.x >= gridSize || head.y < 0 || head.y >= gridSize;
+      const hitSelf = bodyToCheck.some(segment => segment.x === head.x && segment.y === head.y);
+
+      if (hitWall || hitSelf) {
+        gameOver = true;
+        overlayTitle.textContent = "FIM DE JOGO";
+        overlayText.textContent = `Pontuação: ${score} • pressione uma seta para recomeçar`;
+        overlay.hidden = false;
+        updatePauseButton();
+        return;
+      }
+
+      snake.unshift(head);
+
+      if (ateFood) {
+        score += 10;
+        scoreValue.textContent = String(score).padStart(3, "0");
+        placeFood();
+      } else {
+        snake.pop();
+      }
+    }
+
+    function drawGrid() {
+      context.fillStyle = "#171c18";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.strokeStyle = "#202721";
+      context.lineWidth = 1;
+
+      for (let index = 1; index < gridSize; index += 1) {
+        const position = index * tileSize + 0.5;
+        context.beginPath();
+        context.moveTo(position, 0);
+        context.lineTo(position, canvas.height);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(0, position);
+        context.lineTo(canvas.width, position);
+        context.stroke();
+      }
+    }
+
+    function drawFood() {
+      const inset = 5;
+      context.fillStyle = "#ff595e";
+      context.fillRect(
+        food.x * tileSize + inset,
+        food.y * tileSize + inset,
+        tileSize - inset * 2,
+        tileSize - inset * 2
+      );
+      context.fillStyle = "#ff9b85";
+      context.fillRect(food.x * tileSize + 8, food.y * tileSize + 8, 5, 5);
+    }
+
+    function drawSnake() {
+      snake.forEach((segment, index) => {
+        const inset = index === 0 ? 2 : 3;
+        context.fillStyle = index === 0 ? "#d7f171" : "#8bd450";
+        context.fillRect(
+          segment.x * tileSize + inset,
+          segment.y * tileSize + inset,
+          tileSize - inset * 2,
+          tileSize - inset * 2
+        );
+      });
+
+      const head = snake[0];
+      const eyeSize = 4;
+      const eyeOffset = 8;
+      context.fillStyle = "#171c18";
+
+      if (direction.x !== 0) {
+        const eyeX = head.x * tileSize + (direction.x > 0 ? 20 : 6);
+        context.fillRect(eyeX, head.y * tileSize + eyeOffset, eyeSize, eyeSize);
+        context.fillRect(eyeX, head.y * tileSize + tileSize - eyeOffset - eyeSize, eyeSize, eyeSize);
+      } else {
+        const eyeY = head.y * tileSize + (direction.y > 0 ? 20 : 6);
+        context.fillRect(head.x * tileSize + eyeOffset, eyeY, eyeSize, eyeSize);
+        context.fillRect(head.x * tileSize + tileSize - eyeOffset - eyeSize, eyeY, eyeSize, eyeSize);
+      }
+    }
+
+    function draw() {
+      drawGrid();
+      drawFood();
+      drawSnake();
+    }
+
+    function updatePauseButton() {
+      const showPlay = paused || gameOver;
+      pauseIcon.innerHTML = showPlay
+        ? '<path d="M8 5v14l11-7z"/>'
+        : '<path d="M7 5h4v14H7zm6 0h4v14h-4z"/>';
+      pauseButton.disabled = gameOver;
+      pauseButton.setAttribute("aria-label", showPlay ? "Continuar jogo" : "Pausar jogo");
+      pauseButton.title = showPlay ? "Continuar" : "Pausar";
+    }
+
+    function togglePause() {
+      if (gameOver) return;
+      paused = !paused;
+      overlayTitle.textContent = "PAUSADO";
+      overlayText.textContent = "Clique em continuar para voltar.";
+      overlay.hidden = !paused;
+      lastTick = performance.now();
+      updatePauseButton();
+    }
+
+    function gameLoop(timestamp) {
+      if (!paused && !gameOver && timestamp - lastTick >= tickRate) {
+        update();
+        draw();
+        lastTick = timestamp;
+      }
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener("keydown", event => {
+      const requestedDirection = directions[event.key];
+      if (!requestedDirection) return;
+
+      event.preventDefault();
+
+      if (gameOver) {
+        resetGame();
+      }
+
+      if (paused) return;
+
+      const isOpposite =
+        requestedDirection.x + direction.x === 0 &&
+        requestedDirection.y + direction.y === 0;
+
+      if (!isOpposite) {
+        nextDirection = requestedDirection;
+      }
+    });
+
+    pauseButton.addEventListener("click", togglePause);
+    window.addEventListener("blur", () => {
+      if (!paused && !gameOver) togglePause();
+    });
+
+    resetGame();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
